@@ -17,6 +17,8 @@ export default function Home() {
   const [query, setQuery] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [messageState, setMessageState] = useState<{
     messages: Message[];
     pending?: string;
@@ -40,6 +42,51 @@ export default function Home() {
   useEffect(() => {
     textAreaRef.current?.focus();
   }, []);
+
+  // Handle file selection for PDF upload
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      setSelectedFile(e.target.files[0]);
+    }
+  };
+
+  // Upload selected PDF to backend and trigger ingestion
+  const handleUpload = async () => {
+    if (!selectedFile) {
+      alert('Please select a PDF file to upload');
+      return;
+    }
+    setUploadLoading(true);
+    try {
+      const base64Data = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          resolve(reader.result as string);
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(selectedFile);
+      });
+      const response = await fetch('/api/upload', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ name: selectedFile.name, data: base64Data }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setError(result.error || 'Upload failed');
+      } else {
+        alert('File uploaded and ingestion completed');
+        setSelectedFile(null);
+      }
+    } catch (err) {
+      console.error(err);
+      setError('An error occurred during upload');
+    } finally {
+      setUploadLoading(false);
+    }
+  };
 
   //handle form submission
   async function handleSubmit(e: any) {
@@ -210,6 +257,29 @@ export default function Home() {
             <div className={styles.center}>
               <div className={styles.cloudform}>
                 <form onSubmit={handleSubmit}>
+                    {/* PDF Upload Section */}
+                    <div className="flex items-center gap-2 mb-2">
+                      <input
+                        type="file"
+                        accept=".pdf"
+                        disabled={uploadLoading}
+                        onChange={handleFileChange}
+                      />
+                      <button
+                        type="button"
+                        disabled={uploadLoading || !selectedFile}
+                        onClick={handleUpload}
+                        className={styles.generatebutton}
+                      >
+                        {uploadLoading ? (
+                          <div className={styles.loadingwheel}>
+                            <LoadingDots color="#000" />
+                          </div>
+                        ) : (
+                          'Upload PDF'
+                        )}
+                      </button>
+                    </div>
                   <textarea
                     disabled={loading}
                     onKeyDown={handleEnter}
