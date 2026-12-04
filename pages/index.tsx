@@ -18,6 +18,8 @@ export default function Home() {
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  // Loading indicator for the PDF upload process
+  const [uploadLoading, setUploadLoading] = useState<boolean>(false);
   const [messageState, setMessageState] = useState<{
     messages: Message[];
     pending?: string;
