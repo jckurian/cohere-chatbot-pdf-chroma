@@ -39,6 +39,8 @@ export default function Home() {
 
   const messageListRef = useRef<HTMLDivElement>(null);
   const textAreaRef = useRef<HTMLTextAreaElement>(null);
+  // Ref for the file input so we can clear its value after a successful upload
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     textAreaRef.current?.focus();
@@ -74,13 +76,17 @@ export default function Home() {
         },
         body: JSON.stringify({ name: selectedFile.name, data: base64Data }),
       });
-      const result = await response.json();
-      if (!response.ok) {
-        setError(result.error || 'Upload failed');
-      } else {
-        alert('File uploaded and ingestion completed');
-        setSelectedFile(null);
-      }
+       const result = await response.json();
+       if (!response.ok) {
+         setError(result.error || 'Upload failed');
+       } else {
+         alert('File uploaded and ingestion completed');
+         setSelectedFile(null);
+         // clear file input UI
+         if (fileInputRef.current) fileInputRef.current.value = '';
+         // trigger a server reload so the new document is indexed
+         await fetch('/api/reload', { method: 'POST' });
+       }
     } catch (err) {
       console.error(err);
       setError('An error occurred during upload');
@@ -164,27 +170,12 @@ export default function Home() {
     if (e.key === 'Enter' && query) {
       handleSubmit(e);
     } else if (e.key == 'Enter') {
-      e.preventDefault();
-    }
-  };
-
-  return (
-    <>
-      <Layout>
-        <div className="mx-auto flex flex-col gap-4">
-          <h1 className="text-2xl font-bold leading-[1.1] tracking-tighter text-center">
-            Find Answers in Your Documents
-          </h1>
-          <main className={styles.main}>
-            <div className={styles.cloud}>
-              <div ref={messageListRef} className={styles.messagelist}>
                 {messages.map((message, index) => {
                   let icon;
                   let className;
                   if (message.type === 'apiMessage') {
                     icon = (
                       <Image
-                        key={index}
                         src="/bot-image.png"
                         alt="AI"
                         width="40"
@@ -197,7 +188,6 @@ export default function Home() {
                   } else {
                     icon = (
                       <Image
-                        key={index}
                         src="/usericon.png"
                         alt="Me"
                         width="30"
@@ -205,40 +195,39 @@ export default function Home() {
                         className={styles.usericon}
                         priority
                       />
-                    );
-                    // The latest message sent by the user will be animated while waiting for a response
-                    className =
-                      loading && index === messages.length - 1
-                        ? styles.usermessagewaiting
-                        : styles.usermessage;
-                  }
                   return (
-                    <>
-                      <div key={`chatMessage-${index}`} className={className}>
+                    <div key={`msg-${index}`}> {/* outer wrapper with stable key */}
+                      <div className={className}>
                         {icon}
                         <div className={styles.markdownanswer}>
-                          <ReactMarkdown>
-                            {message.message}
-                          </ReactMarkdown>
+                          <ReactMarkdown>{message.message}</ReactMarkdown>
                         </div>
                       </div>
-                       {message.sourceDocs && (
-                         <div
-                           className="p-5"
-                           key={`sourceDocsAccordion-${index}`}
-                         >
-                           <Accordion
-                             type="single"
-                             collapsible
-                             className="flex-col"
-                           >
-                             {message.sourceDocs.map((doc, docIndex) => (
-                               <AccordionItem key={`messageSourceDocs-${docIndex}`} value={`item-${docIndex}`}>
-                                 <AccordionTrigger>
-                                   <h3>Source {docIndex + 1}</h3>
-                                 </AccordionTrigger>
-                                 <AccordionContent>
-                                   <ReactMarkdown>
+                      {message.sourceDocs && (
+                        <div className="p-5" key={`src-${index}`}> 
+                          <Accordion type="single" collapsible className="flex-col">
+                            {message.sourceDocs.map((doc, docIndex) => (
+                              <AccordionItem
+                                key={`srcdoc-${index}-${docIndex}`}
+                                value={`item-${docIndex}`}
+                              >
+                                <AccordionTrigger>
+                                  <h3>Source {docIndex + 1}</h3>
+                                </AccordionTrigger>
+                                <AccordionContent>
+                                  <ReactMarkdown>{doc.pageContent}</ReactMarkdown>
+                                  <p className="mt-2">
+                                    <b>Source:</b> {doc.metadata.source}
+                                  </p>
+                                </AccordionContent>
+                              </AccordionItem>
+                            ))}
+                          </Accordion>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
                                      {doc.pageContent}
                                    </ReactMarkdown>
                                    <p className="mt-2">
@@ -260,12 +249,13 @@ export default function Home() {
                 <form onSubmit={handleSubmit}>
                     {/* PDF Upload Section */}
                     <div className="flex items-center gap-2 mb-2">
-                      <input
-                        type="file"
-                        accept=".pdf"
-                        disabled={uploadLoading}
-                        onChange={handleFileChange}
-                      />
+                       <input
+                         type="file"
+                         accept=".pdf"
+                         disabled={uploadLoading}
+                         onChange={handleFileChange}
+                         ref={fileInputRef}
+                       />
                       <button
                         type="button"
                         disabled={uploadLoading || !selectedFile}
